@@ -1,0 +1,17 @@
+# Lints backend/. Run from the repo root: ruff check
+line-length = 120
+target-version = "py312"
+src = ["backend"]
+
+[lint]
+# errors, imports, likely bugs, modern syntax, security (bandit), simplifications
+select = ["E", "W", "F", "I", "B", "UP", "S", "C4", "SIM"]
+ignore = [
+  "S608", # SQL is built from fixed column names and "?" placeholders; values are always bound
+]
+
+[lint.flake8-bugbear]
+extend-immutable-calls = ["fastapi.Query", "fastapi.Depends"]
+
+[lint.per-file-ignores]
+"backend/tests/*" = ["S101", "S105", "S106", "S107"]

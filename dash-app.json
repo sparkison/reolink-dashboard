@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "id": "reolink-dashboard",
+  "name": "Cameras",
+  "description": "Reolink cameras, events and recordings",
+  "version": "dev",
+  "icon": "static/favicon.svg",
+  "port": 7230,
+  "relative": true,
+  "backup_exclude": ["clips"],
+  "settings": [
+    { "key": "HUB_ADDRESS", "label": "Address of the Reolink hub", "help": "On your network, such as 192.168.1.20" },
+    { "key": "HUB_USER", "label": "Hub user name", "default": "admin" },
+    { "key": "HUB_PASSWORD", "label": "Hub password", "type": "password", "help": "The one you use in the Reolink app. It stays on this server." },
+    { "key": "LOW_BATTERY", "label": "Warn when a battery is below this, in %", "type": "number", "default": "30" },
+    { "key": "ALLOW_AWAY", "label": "Open away from home too", "type": "boolean", "default": "false", "help": "Off: it refuses to show anything through a Cloudflare tunnel" }
+  ]
+}

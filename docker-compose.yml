@@ -1,0 +1,19 @@
+# For running it by itself. In dash-manager, this file isn't used.
+services:
+  reolink-dashboard:
+    image: ghcr.io/sparkison/reolink-dashboard:latest
+    # build: .   # build it yourself instead
+    container_name: reolink-dashboard
+    ports:
+      - "${PORT:-7230}:7230"
+    environment:
+      TZ: ${TZ:-America/Denver}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}  # needed: nothing is shown without one
+      HUB_ADDRESS: ${HUB_ADDRESS:-}
+      HUB_USER: ${HUB_USER:-admin}
+      HUB_PASSWORD: ${HUB_PASSWORD:-}
+      LOW_BATTERY: ${LOW_BATTERY:-30}
+      ALLOW_AWAY: ${ALLOW_AWAY:-false}     # true = also open through a Cloudflare tunnel
+    volumes:
+      - ./data:/data
+    restart: unless-stopped

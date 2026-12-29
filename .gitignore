@@ -1,0 +1,10 @@
+.env
+.DS_Store
+*.db
+__pycache__/
+.venv/
+.pytest_cache/
+.ruff_cache/
+data/
+*.log
+*-bundle.tar.gz
