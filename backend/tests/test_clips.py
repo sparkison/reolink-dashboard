@@ -5,6 +5,7 @@ import os
 from contextlib import asynccontextmanager
 
 import aiohttp
+import av
 import pytest
 import uvicorn
 from aiohttp import web
@@ -12,6 +13,7 @@ from aiohttp import web
 from app import clips as clips_module
 from app import main
 from app.clips import Clips, HubError, wanted
+from tests.fake_camera import film
 
 MP4 = b"\x00\x00\x00\x18ftypisom" + bytes(range(256)) * 24
 MP4 = MP4[:6000]
@@ -183,3 +185,33 @@ def test_old_clips_make_room(tmp_path, monkeypatch):
 def test_ranges():
     assert wanted(None) is wanted("bytes=0-") is wanted("bytes=-5") is None
     assert (wanted("bytes=5-"), wanted("bytes=5-9")) == ((5, None), (5, 10))
+
+
+def test_all_of_it_can_be_skipped_around_in(tmp_path):
+    """The hub sends a file without an index."""
+    source = film(tmp_path / "film.mp4")
+    folder = tmp_path / "clips"
+    clips = Clips(folder, None)
+    recording = {"id": 1, "ends": 2}
+    with av.open(source) as old, av.open(str(folder / "1-2.mp4"), "w", options={
+            "movflags": "frag_keyframe+empty_moov+default_base_moof"}) as new:
+        stream = new.add_stream_from_template(old.streams.video[0])
+        for packet in old.demux(video=0):
+            if packet.dts is not None:
+                packet.stream = stream
+                new.mux(packet)
+
+    async def go():
+        assert await clips.whole({"id": 9, "ends": 9}) is None
+        whole = await clips.whole(recording)
+        data = whole.read_bytes()
+        assert data.index(b"moov") < data.index(b"mdat")
+        assert b"moof" not in data
+        with av.open(str(whole)) as video:
+            assert video.duration == 4_000_000
+            assert sum(1 for _ in video.decode(video=0)) == 60
+        assert (folder / "1-2.mp4").is_file()  # someone may still be watching it
+        (folder / "3-4.mp4").write_bytes(b"not a video")
+        assert (await clips.whole({"id": 3, "ends": 4})).name == "3-4.mp4"
+        assert not list(folder.glob("*.part"))
+    asyncio.run(go())

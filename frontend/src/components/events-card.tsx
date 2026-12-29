@@ -132,7 +132,7 @@ export function EventsCard({ status, camera, onCamera }: { status: Status; camer
       {index >= 0 && (
         <ClipDialog
           event={events[index]}
-          camera={names.get(events[index].camera) ?? "Camera"}
+          camera={status.cameras.find((c) => c.id === events[index].camera)}
           onClose={() => setPlaying(null)}
           // the list has the newest first
           onEarlier={index < events.length - 1 ? () => setPlaying(events[index + 1].id) : undefined}

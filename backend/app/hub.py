@@ -279,6 +279,21 @@ class Hub:
             part.write_bytes(picture)
             part.replace(self.picture(camera))
 
+    async def live_address(self, camera: int, quality: str) -> str:
+        """Where its live video is. This holds the password, so it's only for the server."""
+        host = self._connected()
+        if not self.cameras[camera]["online"]:
+            raise HubError("This camera is offline")
+        try:
+            async with asyncio.timeout(20):
+                url = await host.get_rtsp_stream_source(camera, stream=quality, check=False)
+        except PROBLEMS as e:
+            self._check(e)
+            raise HubError("The hub didn’t answer. Try again in a moment.") from None
+        if not url:
+            raise HubError("The hub doesn’t offer live video for this camera")
+        return url
+
     # --- recordings ----------------------------------------------------------------------
     def today(self) -> date:
         return datetime.now(self.tz).date()

@@ -111,3 +111,31 @@
     cursor: pointer;
   }
 }
+
+/* the position in a recording: only its handle, over a bar that also shows how much has arrived */
+.seek {
+  appearance: none;
+  height: 100%;
+  background: transparent;
+  cursor: pointer;
+}
+.seek:disabled {
+  cursor: default;
+}
+.seek::-webkit-slider-thumb {
+  appearance: none;
+  width: 0.8rem;
+  height: 0.8rem;
+  border-radius: 999px;
+  background: white;
+}
+.seek::-moz-range-thumb {
+  width: 0.8rem;
+  height: 0.8rem;
+  border: 0;
+  border-radius: 999px;
+  background: white;
+}
+.seek::-moz-range-track {
+  background: transparent;
+}

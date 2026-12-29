@@ -1,3 +1,4 @@
 fastapi==0.168.*
 uvicorn[standard]==0.40.*
 reolink-aio==0.25.*
+av==19.1.*

@@ -1,4 +1,4 @@
-import { BatteryCharging, BatteryLow, BatteryMedium, Camera as CameraIcon, Loader2, RefreshCw, WifiOff } from "lucide-react"
+import { BatteryCharging, BatteryLow, BatteryMedium, Camera as CameraIcon, Loader2, RefreshCw, Video, WifiOff } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
@@ -8,14 +8,16 @@ import { ago, clock } from "@/lib/format"
 import { KINDS, kindsOf, labelOf } from "@/lib/kinds"
 import { cn } from "@/lib/utils"
 
+type Props = { camera: Camera; low: number; selected: boolean; onSelect: () => void; onLive: () => void }
+
 /** The picture shows only this camera's events below; the round button takes a new one. */
-export function CameraCard({ camera, low, selected, onSelect }: { camera: Camera; low: number; selected: boolean; onSelect: () => void }) {
+export function CameraCard({ camera, low, selected, onSelect, onLive }: Props) {
   const take = useChange(api.takePicture)
   const wakes = camera.battery !== null
   const Battery = camera.charging ? BatteryCharging : camera.battery !== null && camera.battery < low ? BatteryLow : BatteryMedium
   return (
     <div className={cn("flex min-w-0 flex-col overflow-hidden rounded-xl border bg-card transition-shadow", selected && "ring-2 ring-ring")}>
-      <div className="relative aspect-video bg-neutral-900 text-neutral-300">
+      <div className="relative flex-1 bg-neutral-900 text-neutral-300" style={{ aspectRatio: Math.max(16 / 9, Math.min(camera.shape ?? 0, 32 / 9)) }}>
         <button
           type="button"
           aria-pressed={selected}
@@ -40,6 +42,11 @@ export function CameraCard({ camera, low, selected, onSelect }: { camera: Camera
         )}
         {camera.picture_at && (
           <span className="pointer-events-none absolute bottom-2 left-2 rounded-full bg-black/70 px-2.5 py-1 text-xs text-white">{ago(camera.picture_at)}</span>
+        )}
+        {camera.online && (
+          <Button size="sm" aria-label={`Watch ${camera.name} live`} onClick={onLive} className="absolute right-12 bottom-2 h-8 rounded-full bg-black/70 text-white hover:bg-black/90">
+            <Video /> Live
+          </Button>
         )}
         {camera.online && (
           <Tooltip>

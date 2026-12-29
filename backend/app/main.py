@@ -3,6 +3,7 @@ import logging
 from contextlib import asynccontextmanager, suppress
 from datetime import date, timedelta
 from pathlib import Path
+from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
@@ -15,6 +16,8 @@ from .clips import Clips, HubError, closing, wanted
 from .db import Database
 from .events import KEEP_DAYS, Events
 from .hub import Hub
+from .layout import Layout, arranged, shape
+from .live import Live
 from .summary import summary
 
 logging.basicConfig(level=config.LOG_LEVEL, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -25,16 +28,20 @@ auth = Auth(db)
 events = Events(db)
 hub = Hub(db, events, config.DATA_DIR, config.HUB_ADDRESS, config.HUB_USER, config.HUB_PASSWORD)
 clips = Clips(config.DATA_DIR / "clips", hub.clip_address)
+live = Live(hub.live_address)
 # What a locked-out browser may still ask for: logging in, and the health check
 PUBLIC_API = {"/api/auth", "/api/auth/login", "/api/auth/logout", "/api/health"}
+LIVE_BATTERY, LIVE_WIRED = 180, 1800  # seconds
 NO_STORE = {"Cache-Control": "no-store"}  # so nothing stays behind in a browser that's locked again
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     watching = asyncio.create_task(hub.run())
+    live.close_on_exit()
     async with closing(clips):
         yield
+    live.close()
     watching.cancel()
     with suppress(asyncio.CancelledError):
         await watching
@@ -77,10 +84,11 @@ def status():
     return {
         "hub": {"state": hub.state, "since": hub.since, **hub.info},
         "today": hub.today(), "keep_days": KEEP_DAYS, "low_battery": config.LOW_BATTERY,
-        "cameras": [{
-            **c, "online": c["online"] and hub.state == "online", "picture_at": hub.picture_at(c["id"]) or None,
+        "cameras": arranged(db, [{
+            **c, "shape": shape(hub.picture(c["id"])), "online": c["online"] and hub.state == "online",
+            "picture_at": hub.picture_at(c["id"]) or None,
             "events_today": counts[c["id"]], "latest": latest.get(c["id"]),
-        } for c in hub.cameras.values()],
+        } for c in hub.cameras.values()]),
     }
 
 
@@ -110,6 +118,21 @@ async def take_picture(camera: int):
     return {"picture_at": hub.picture_at(camera)}
 
 
+@app.put("/api/layout")
+def arrange(layout: Layout):
+    db.set_setting("layout", layout.model_dump(mode="json"))
+    return {"ok": True}
+
+
+@app.get("/api/cameras/{camera}/live")
+async def watch(camera: int, quality: Literal["sub", "main"] = "sub"):
+    """Live video that never ends by itself, so it's cut off after a while in case someone forgot it."""
+    seconds = LIVE_WIRED if hub.cameras[known(camera)]["battery"] is None else LIVE_BATTERY
+    stream = await live.open(camera, quality)
+    return StreamingResponse(stream.read(seconds), media_type=stream.type,
+                             headers=NO_STORE | {"X-Seconds": str(seconds)})
+
+
 # --- events ----------------------------------------------------------------------------
 @app.get("/api/events")
 async def list_events(day: date | None = None):
@@ -121,12 +144,23 @@ async def list_events(day: date | None = None):
     return {"day": day, "complete": complete, "events": events.between(*hub.span(day))}
 
 
-@app.get("/api/events/{event}/clip")
-async def clip(event: int, request: Request, download: bool = False):
+def recorded(event: int) -> dict:
     recording = events.recording(event)
     if not recording:
         raise HTTPException(404, "The hub no longer has this recording")
-    file = await clips.open(recording)
+    return recording
+
+
+@app.get("/api/events/{event}/clip/whole")
+async def clip_whole(event: int):
+    """Whether all of it is here, so that it can be skipped around in."""
+    return {"whole": await clips.whole(recorded(event)) is not None}
+
+
+@app.get("/api/events/{event}/clip")
+async def clip(event: int, request: Request, download: bool = False, whole: bool = False):
+    recording = recorded(event)
+    file = ((download or whole) and await clips.whole(recording)) or await clips.open(recording)
     how = "attachment" if download else "inline"
     if not isinstance(file, Path):
         headers = NO_STORE | {"Content-Disposition": f'{how}; filename="camera-{event}.mp4"'}

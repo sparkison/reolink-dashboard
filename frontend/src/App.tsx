@@ -3,8 +3,10 @@ import { useTheme } from "next-themes"
 import { useState } from "react"
 
 import { CameraCard } from "@/components/camera-card"
+import { ArrangeButton, CameraGrid } from "@/components/camera-grid"
 import { EventsCard } from "@/components/events-card"
 import { Footer } from "@/components/footer"
+import { LiveDialog } from "@/components/live-dialog"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -81,18 +83,31 @@ function Closed({ auth }: { auth: AuthStatus }) {
 function Cameras() {
   const { data, error } = useStatus()
   const [camera, setCamera] = useState<number | null>(null)
+  const [live, setLive] = useState<number | null>(null)
+  const [arranging, setArranging] = useState(false)
   if (error && !data) return <Message>{error.message}</Message>
   if (!data) return <Skeleton className="h-64" />
+  const watched = data.cameras.find((c) => c.id === live)
   return (
     <>
-      <HubState status={data} />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <HubState status={data} />
+        {data.cameras.length > 1 && <ArrangeButton arranging={arranging} onChange={setArranging} />}
+      </div>
       {data.cameras.length > 0 && (
         <>
-          <section aria-label="Cameras" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {data.cameras.map((c) => (
-              <CameraCard key={c.id} camera={c} low={data.low_battery} selected={camera === c.id} onSelect={() => setCamera(camera === c.id ? null : c.id)} />
-            ))}
-          </section>
+          <CameraGrid cameras={data.cameras} arranging={arranging}>
+            {(c) => (
+              <CameraCard
+                camera={c}
+                low={data.low_battery}
+                selected={camera === c.id}
+                onSelect={() => setCamera(camera === c.id ? null : c.id)}
+                onLive={() => setLive(c.id)}
+              />
+            )}
+          </CameraGrid>
+          {watched && <LiveDialog key={watched.id} camera={watched} onClose={() => setLive(null)} />}
           <EventsCard status={data} camera={camera} onCamera={setCamera} />
         </>
       )}
@@ -123,7 +138,7 @@ function HubState({ status: { hub } }: { status: Status }) {
     refused: "The hub didn’t accept the user name or password. Check them in this app’s settings: several wrong tries can lock the hub.",
   }[hub.state]
   return (
-    <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-4">
+    <div role="status" className="flex flex-1 flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-4">
       <p>{text}</p>
       {(hub.state === "offline" || hub.state === "refused") && (
         <Button variant="outline" disabled={retry.isPending} onClick={() => retry.mutate(undefined)}>

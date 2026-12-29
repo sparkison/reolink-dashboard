@@ -9,6 +9,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from pathlib import Path
 
 import aiohttp
+import av
 from reolink_aio.exceptions import ReolinkError
 
 log = logging.getLogger("reolink-dashboard.clips")
@@ -18,6 +19,7 @@ KEPT = 500 * 1024 * 1024
 AT_ONCE = 3
 UNWATCHED = 5  # seconds until a copy nobody waits for is dropped
 PIECE = 128 * 1024
+WHOLE = ".whole.mp4"
 
 
 class HubError(Exception):
@@ -81,6 +83,7 @@ class Clips:
         self.folder, self.address = folder, address
         self.copies: dict[str, Copy] = {}
         self._few = asyncio.Semaphore(AT_ONCE)
+        self._packing = asyncio.Lock()
         folder.mkdir(parents=True, exist_ok=True)
         for left in folder.glob("*.part"):
             left.unlink(missing_ok=True)
@@ -91,6 +94,8 @@ class Clips:
         if path.is_file():
             os.utime(path)
             return path
+        if (whole := path.with_suffix(WHOLE)).is_file():
+            return whole
         copy = self.copies.get(path.name)
         if not copy:
             for other in list(self.copies.values()):  # someone skipping through shouldn't wait for what they skipped
@@ -100,6 +105,27 @@ class Clips:
             copy.task = asyncio.create_task(self._fetch(copy, recording))
         await copy.until(lambda: copy.got > 0)
         return copy
+
+    async def whole(self, recording: dict) -> Path | None:
+        """One that can be skipped around in, once all of it is here. The hub's own files don't say what is where.
+        It's a file of its own, because someone may still be watching the first one."""
+        path = self.folder / f"{recording['id']}-{recording['ends']}.mp4"
+        whole = path.with_suffix(WHOLE)
+        async with self._packing:
+            if not whole.is_file():
+                if not path.is_file():
+                    return None
+                part = path.with_suffix(".whole.part")
+                try:
+                    await asyncio.to_thread(repack, path, part)
+                    part.replace(whole)
+                    self._trim(whole)
+                except (av.FFmpegError, OSError, ValueError) as e:
+                    log.info("Repacking a recording: %s", type(e).__name__)
+                    part.unlink(missing_ok=True)
+                    return path
+            os.utime(whole)
+            return whole
 
     async def close(self) -> None:
         tasks = [c.task for c in self.copies.values()]
@@ -177,6 +203,19 @@ class Clips:
             room -= stat.st_size
             if room < 0:
                 file.unlink(missing_ok=True)
+
+
+def repack(source: Path, target: Path) -> None:
+    """The same video and sound, with an index at the start."""
+    with av.open(str(source)) as old, av.open(str(target), "w", format="mp4", options={"movflags": "faststart"}) as new:
+        streams = {s.index: new.add_stream_from_template(s) for s in old.streams if s.type in ("video", "audio")}
+        for s in old.streams.video:
+            if s.codec_context.name == "hevc":
+                streams[s.index].codec_context.codec_tag = "hvc1"
+        for packet in old.demux([s for s in old.streams if s.index in streams]):
+            if packet.dts is not None:
+                packet.stream = streams[packet.stream.index]
+                new.mux(packet)
 
 
 def wanted(header: str | None) -> tuple[int, int | None] | None:
