@@ -2,7 +2,7 @@ import { ChevronLeft, ChevronRight, Download } from "lucide-react"
 
 import { ClipPlayer } from "@/components/clip-player"
 import { Button } from "@/components/ui/button"
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { ZoomHint } from "@/components/video-frame"
 import { type Camera, type CameraEvent, clipUrl } from "@/lib/api"
 import { clockWithSeconds, length } from "@/lib/format"
@@ -22,9 +22,11 @@ export function ClipDialog({ event, camera, onClose, onEarlier, onLater }: Props
             {new Date(event.starts * 1000).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}, {clockWithSeconds(event.starts)} · {length(event.ends - event.starts)}
           </DialogDescription>
         </DialogHeader>
-        <ClipPlayer key={event.id} id={event.id} seconds={event.ends - event.starts} shape={camera?.shape ?? null} />
-        <ZoomHint />
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <DialogBody>
+          <ClipPlayer key={event.id} id={event.id} seconds={event.ends - event.starts} shape={camera?.shape ?? null} />
+          <ZoomHint />
+        </DialogBody>
+        <DialogFooter className="flex-row flex-wrap items-center justify-between sm:justify-between">
           <div className="flex gap-2">
             <Button variant="outline" disabled={!onEarlier} onClick={onEarlier}>
               <ChevronLeft /> Earlier
@@ -38,7 +40,7 @@ export function ClipDialog({ event, camera, onClose, onEarlier, onLater }: Props
               <Download /> Download
             </a>
           </Button>
-        </div>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   )
